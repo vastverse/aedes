@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   broker:
     build:
@@ -22,58 +20,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 5s
-    entrypoint: /bin/sh
-    command:
-      - -c
-      - |
-        node -e "
-        var aedes = require('./aedes.js');
-        var net = require('net');
-        var Logger = require('./lib/logger.js');
-        var logger = new Logger({component: 'BROKER'});
-        var broker = aedes.createServer();
-        var connectedClients = 0;
-        var totalPublished = 0;
-
-        logger.logInfo('Aedes MQTT Broker starting', {port: 1883});
-
-        broker.on('clientConnect', function(client) {
-          connectedClients++;
-          logger.logConnection(client.id, 'CONNECT', connectedClients);
-        });
-
-        broker.on('clientDisconnect', function(client) {
-          connectedClients--;
-          logger.logConnection(client.id, 'DISCONNECT', connectedClients);
-        });
-
-        broker.on('publish', function(packet, client) {
-          totalPublished++;
-          var payload = packet.payload ? packet.payload.toString() : '';
-          logger.logPublish(totalPublished, packet.topic, payload, client ? client.id : 'system');
-        });
-
-        broker.on('subscribe', function(subscriptions, client) {
-          var topics = subscriptions.map(function(s) { return s.topic; });
-          logger.logSubscription(client.id, topics, 'SUBSCRIBE');
-        });
-
-        net.createServer(broker.handle.bind(broker)).listen(1883, function() {
-          logger.logInfo('Broker listening', {port: 1883});
-        });
-
-        setInterval(function() {
-          var usedMem = (require('os').totalmem() - require('os').freemem()) / 1024 / 1024;
-          var totalMem = require('os').totalmem() / 1024 / 1024;
-          logger.logStats({
-            connected_clients: connectedClients,
-            total_published: totalPublished,
-            memory_used_mb: Math.round(usedMem),
-            memory_total_mb: Math.round(totalMem),
-            uptime_seconds: Math.floor(process.uptime())
-          });
-        }, 10000);
-        "
 
   publisher1:
     build:

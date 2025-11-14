@@ -9,8 +9,9 @@ COPY package.json package-lock.json* ./
 # Install dependencies
 RUN npm ci --only=production
 
-# Copy example files
-COPY example/example_sub.js ./subscriber.js
+# Copy necessary files
+COPY lib ./lib
+COPY aedes.js ./aedes.js
 
 # Default environment variables (can be overridden)
 ENV MQTT_HOST=localhost \

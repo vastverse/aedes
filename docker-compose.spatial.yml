@@ -1,0 +1,552 @@
+services:
+  broker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aedes-broker-spatial
+    ports:
+      - "1884:1883"
+    volumes:
+      - broker-data-spatial:/app/data
+      - ./logs:/app/logs
+    environment:
+      - NODE_ENV=production
+    networks:
+      - mqtt-network-spatial
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').createConnection(1883, '127.0.0.1', function(){process.exit(0)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+  # Spatial Publisher 1 - publishing from location (20, 20) with radius 5
+  publisher1:
+    build:
+      context: .
+      dockerfile: Dockerfile.pub
+    container_name: mqtt-spatial-publisher-1
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network-spatial
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SPUB1'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'spatial-publisher1',
+          reconnectPeriod: 3000
+        });
+
+        var messageCount = 0;
+        var targetMessages = 100;
+        var publishInterval = 1000;
+        
+        // Spatial publish location: x=20, y=20, radius=5, channel=1
+        var publishLocation = {
+          x: 20,
+          y: 20,
+          radius: 5,
+          channel: 1
+        };
+        var pubTopic = 'sp: <' + JSON.stringify(publishLocation) + '>';
+
+        client.on('connect', function() {
+          logger.logInfo('Spatial Publisher 1 connected', {clientId: 'spatial-publisher1'});
+          
+          var publishTimer = setInterval(function() {
+            if (messageCount >= targetMessages) {
+              clearInterval(publishTimer);
+              clearInterval(memoryTimer);
+              logger.logInfo('Spatial Publisher 1 completed', {
+                total_published: messageCount,
+                target: targetMessages,
+                location: publishLocation
+              });
+              setTimeout(function() { process.exit(0); }, 5000);
+              return;
+            }
+            
+            messageCount++;
+            var payload = JSON.stringify({
+              publisher: 1,
+              location: publishLocation,
+              message_number: messageCount,
+              timestamp: new Date().toISOString(),
+              data: 'Spatial data from publisher 1'
+            });
+            
+            client.publish(pubTopic, payload, function(err) {
+              if (!err) {
+                logger.logPublish(messageCount, pubTopic, payload, 'spatial-publisher1');
+              }
+            });
+          }, publishInterval);
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Spatial Publisher 1 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  # Spatial Publisher 2 - publishing from location (80, 80) with radius 5
+  publisher2:
+    build:
+      context: .
+      dockerfile: Dockerfile.pub
+    container_name: mqtt-spatial-publisher-2
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network-spatial
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SPUB2'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'spatial-publisher2',
+          reconnectPeriod: 3000
+        });
+
+        var messageCount = 0;
+        var targetMessages = 100;
+        var publishInterval = 1000;
+        
+        // Spatial publish location: x=80, y=80, radius=5, channel=1
+        var publishLocation = {
+          x: 80,
+          y: 80,
+          radius: 5,
+          channel: 1
+        };
+        var pubTopic = 'sp: <' + JSON.stringify(publishLocation) + '>';
+
+        client.on('connect', function() {
+          logger.logInfo('Spatial Publisher 2 connected', {clientId: 'spatial-publisher2'});
+          
+          var publishTimer = setInterval(function() {
+            if (messageCount >= targetMessages) {
+              clearInterval(publishTimer);
+              clearInterval(memoryTimer);
+              logger.logInfo('Spatial Publisher 2 completed', {
+                total_published: messageCount,
+                target: targetMessages,
+                location: publishLocation
+              });
+              setTimeout(function() { process.exit(0); }, 5000);
+              return;
+            }
+            
+            messageCount++;
+            var payload = JSON.stringify({
+              publisher: 2,
+              location: publishLocation,
+              message_number: messageCount,
+              timestamp: new Date().toISOString(),
+              data: 'Spatial data from publisher 2'
+            });
+            
+            client.publish(pubTopic, payload, function(err) {
+              if (!err) {
+                logger.logPublish(messageCount, pubTopic, payload, 'spatial-publisher2');
+              }
+            });
+          }, publishInterval);
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Spatial Publisher 2 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  # Spatial Subscribers - subscribing to spatial zones
+  # Subscriber 1-25: Subscribe to zone around (30, 30) with radius 40
+  subscriber1:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-spatial-subscriber-1
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network-spatial
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SSUB1'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'spatial-subscriber1',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+        
+        // Spatial subscription zone: x=30, y=30, radius=40, channel=1
+        var subscribeLocation = {
+          x: 30,
+          y: 30,
+          radius: 40,
+          channel: 1
+        };
+        var subTopic = 'sp: <' + JSON.stringify(subscribeLocation) + '>';
+
+        client.on('connect', function() {
+          logger.logInfo('Spatial Subscriber 1 connected', {clientId: 'spatial-subscriber1'});
+          client.subscribe(subTopic, function(err) {
+            if (!err) {
+              logger.logSubscription('spatial-subscriber1', [subTopic], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Spatial Subscriber 1 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Spatial Subscriber 1 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber2:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-spatial-subscriber-2
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network-spatial
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SSUB2'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'spatial-subscriber2',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+        
+        var subscribeLocation = {
+          x: 30,
+          y: 30,
+          radius: 40,
+          channel: 1
+        };
+        var subTopic = 'sp: <' + JSON.stringify(subscribeLocation) + '>';
+
+        client.on('connect', function() {
+          logger.logInfo('Spatial Subscriber 2 connected', {clientId: 'spatial-subscriber2'});
+          client.subscribe(subTopic, function(err) {
+            if (!err) {
+              logger.logSubscription('spatial-subscriber2', [subTopic], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Spatial Subscriber 2 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Spatial Subscriber 2 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber3:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-spatial-subscriber-3
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network-spatial
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SSUB3'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'spatial-subscriber3',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+        
+        var subscribeLocation = {
+          x: 30,
+          y: 30,
+          radius: 40,
+          channel: 1
+        };
+        var subTopic = 'sp: <' + JSON.stringify(subscribeLocation) + '>';
+
+        client.on('connect', function() {
+          logger.logInfo('Spatial Subscriber 3 connected', {clientId: 'spatial-subscriber3'});
+          client.subscribe(subTopic, function(err) {
+            if (!err) {
+              logger.logSubscription('spatial-subscriber3', [subTopic], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Spatial Subscriber 3 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Spatial Subscriber 3 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber4:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-spatial-subscriber-4
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network-spatial
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SSUB4'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'spatial-subscriber4',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+        
+        var subscribeLocation = {
+          x: 30,
+          y: 30,
+          radius: 40,
+          channel: 1
+        };
+        var subTopic = 'sp: <' + JSON.stringify(subscribeLocation) + '>';
+
+        client.on('connect', function() {
+          logger.logInfo('Spatial Subscriber 4 connected', {clientId: 'spatial-subscriber4'});
+          client.subscribe(subTopic, function(err) {
+            if (!err) {
+              logger.logSubscription('spatial-subscriber4', [subTopic], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Spatial Subscriber 4 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Spatial Subscriber 4 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber5:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-spatial-subscriber-5
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network-spatial
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SSUB5'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'spatial-subscriber5',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+        
+        var subscribeLocation = {
+          x: 30,
+          y: 30,
+          radius: 40,
+          channel: 1
+        };
+        var subTopic = 'sp: <' + JSON.stringify(subscribeLocation) + '>';
+
+        client.on('connect', function() {
+          logger.logInfo('Spatial Subscriber 5 connected', {clientId: 'spatial-subscriber5'});
+          client.subscribe(subTopic, function(err) {
+            if (!err) {
+              logger.logSubscription('spatial-subscriber5', [subTopic], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Spatial Subscriber 5 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Spatial Subscriber 5 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+networks:
+  mqtt-network-spatial:
+    driver: bridge
+
+volumes:
+  broker-data-spatial:
+    driver: local

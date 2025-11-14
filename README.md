@@ -22,6 +22,8 @@ Barebone MQTT server that can run on any stream servers
 - [Aedes](#aedes)
   - [Install](#install)
   - [Docker](#docker)
+    - [Docker Testing & Benchmarking](#docker-testing--benchmarking)
+    - [Quick Start](#quick-start)
   - [API](#api)
   - [Features](#features)
   - [Examples](#examples)
@@ -57,6 +59,31 @@ npm install aedes
 ## Docker
 
 Check Docker docs [here](https://github.com/moscajs/aedes-cli#docker)
+
+### Docker Testing & Benchmarking
+
+This repository includes comprehensive Docker Compose configurations for testing MQTT functionality:
+
+- **[Normal MQTT Testing](./QUICK_START_TESTING.md)** - Standard topic-based pub/sub with dynamic configuration
+  - Generate custom setups with configurable publishers, subscribers, and message counts
+  - Analyze performance with built-in logging and CSV export
+  - Perfect for baseline benchmarking
+
+- **[Spatial MQTT Testing](./SPATIAL_MQTT_TESTING.md)** - Location-aware pub/sub comparison
+  - Test spatial/location-based message filtering
+  - Compare normal vs spatial MQTT performance
+  - Pre-configured with overlapping and non-overlapping subscriber zones
+  - Ideal for IoT, drone, and gaming applications
+
+### Quick Start
+
+```bash
+# Normal MQTT (2 publishers, 5 subscribers, 100 messages each)
+docker-compose up
+
+# Spatial MQTT (same setup, but location-aware filtering)
+docker-compose -f docker-compose.spatial.yml up
+```
 
 ## API
 

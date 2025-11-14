@@ -1,5 +1,3 @@
-version: '3.8'
-
 # Multiple publishers and subscribers setup
 # Suitable for Raspberry Pi cluster deployments
 

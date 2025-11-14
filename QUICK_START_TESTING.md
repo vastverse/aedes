@@ -173,6 +173,23 @@ See `TESTING_GUIDE.md` for:
 
 ---
 
+## 🗺️ Spatial MQTT Testing
+
+For **location-aware pub/sub** testing (spatial filtering, coordinates, zones):
+
+See **[SPATIAL_MQTT_TESTING.md](./SPATIAL_MQTT_TESTING.md)** for:
+- Running spatial MQTT setup with `docker-compose.spatial.yml`
+- Comparing normal vs spatial MQTT performance
+- Understanding spatial subscriptions and zones
+- Analyzing spatial filtering efficiency
+
+```bash
+# Run spatial MQTT test in parallel with normal MQTT for comparison
+docker-compose -f docker-compose.spatial.yml up
+```
+
+---
+
 ## 🎯 Expected Results (2P/50S/100M)
 
 ```
