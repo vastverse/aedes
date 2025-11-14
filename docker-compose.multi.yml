@@ -1,0 +1,304 @@
+version: '3.8'
+
+# Multiple publishers and subscribers setup
+# Suitable for Raspberry Pi cluster deployments
+
+services:
+  # Aedes MQTT Broker with monitoring
+  broker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aedes-broker
+    ports:
+      - "1883:1883"
+    volumes:
+      - broker-data:/app/data
+    environment:
+      - NODE_ENV=production
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').createConnection(1883, '127.0.0.1', function(){process.exit(0)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var aedes = require('./aedes.js');
+        var net = require('net');
+        var broker = aedes.createServer();
+        var connectedClients = 0;
+        var totalPublished = 0;
+
+        broker.on('clientConnect', function(client) {
+          connectedClients++;
+          console.log('[BROKER] Client connected: ' + client.id + ' (Total: ' + connectedClients + ')');
+        });
+
+        broker.on('clientDisconnect', function(client) {
+          connectedClients--;
+          console.log('[BROKER] Client disconnected: ' + client.id + ' (Total: ' + connectedClients + ')');
+        });
+
+        broker.on('publish', function(packet, client) {
+          totalPublished++;
+          var payload = packet.payload ? packet.payload.toString().substring(0, 50) : 'empty';
+          if (client) {
+            console.log('[BROKER] PUB #' + totalPublished + ' - Client: ' + client.id + ' Topic: ' + packet.topic + ' Msg: ' + payload);
+          }
+        });
+
+        broker.on('subscribe', function(subscriptions, client) {
+          var topics = subscriptions.map(function(s) { return s.topic; }).join(', ');
+          console.log('[BROKER] Client ' + client.id + ' subscribed to: ' + topics);
+        });
+
+        net.createServer(broker.handle.bind(broker)).listen(1883, function() {
+          console.log('[BROKER] Aedes MQTT Broker listening on port 1883');
+        });
+
+        setInterval(function() {
+          console.log('[BROKER STATS] Connected: ' + connectedClients + ' | Total published: ' + totalPublished + ' | Uptime: ' + Math.floor(process.uptime()) + 's');
+        }, 10000);
+        "
+
+  # Multiple publishers with metrics
+  publisher1:
+    build:
+      context: .
+      dockerfile: Dockerfile.pub
+    container_name: mqtt-publisher-1
+    depends_on:
+      broker:
+        condition: service_healthy
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var client = mqtt.connect('mqtt://broker:1883');
+        var messageNum = 0;
+        var connectedTime = Date.now();
+
+        client.on('connect', function() {
+          console.log('[PUB1] Connected to broker');
+        });
+
+        setInterval(function() {
+          var payload = 'Pub1: Message #' + messageNum + ' at <10,10,30>';
+          var freeMem = Math.round(os.freemem() / 1024 / 1024);
+          var totalMem = Math.round(os.totalmem() / 1024 / 1024);
+          console.log('[PUB1] SEND #' + messageNum + ' | Topic: spatial/pub1 | Memory: ' + freeMem + '/' + totalMem + 'MB');
+          client.publish('spatial/pub1', payload);
+          messageNum++;
+        }, 2000);
+        "
+
+  publisher2:
+    build:
+      context: .
+      dockerfile: Dockerfile.pub
+    container_name: mqtt-publisher-2
+    depends_on:
+      broker:
+        condition: service_healthy
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var client = mqtt.connect('mqtt://broker:1883');
+        var messageNum = 0;
+        var connectedTime = Date.now();
+
+        client.on('connect', function() {
+          console.log('[PUB2] Connected to broker');
+        });
+
+        setInterval(function() {
+          var payload = 'Pub2: Message #' + messageNum + ' at <50,50,20>';
+          var freeMem = Math.round(os.freemem() / 1024 / 1024);
+          var totalMem = Math.round(os.totalmem() / 1024 / 1024);
+          console.log('[PUB2] SEND #' + messageNum + ' | Topic: spatial/pub2 | Memory: ' + freeMem + '/' + totalMem + 'MB');
+          client.publish('spatial/pub2', payload);
+          messageNum++;
+        }, 2500);
+        "
+
+  publisher3:
+    build:
+      context: .
+      dockerfile: Dockerfile.pub
+    container_name: mqtt-publisher-3
+    depends_on:
+      broker:
+        condition: service_healthy
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var client = mqtt.connect('mqtt://broker:1883');
+        var messageNum = 0;
+        var connectedTime = Date.now();
+
+        client.on('connect', function() {
+          console.log('[PUB3] Connected to broker');
+        });
+
+        setInterval(function() {
+          var payload = 'Pub3: Message #' + messageNum + ' at <30,70,25>';
+          var freeMem = Math.round(os.freemem() / 1024 / 1024);
+          var totalMem = Math.round(os.totalmem() / 1024 / 1024);
+          console.log('[PUB3] SEND #' + messageNum + ' | Topic: spatial/pub3 | Memory: ' + freeMem + '/' + totalMem + 'MB');
+          client.publish('spatial/pub3', payload);
+          messageNum++;
+        }, 3000);
+        "
+
+  # Multiple subscribers with metrics
+  subscriber1:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-1
+    depends_on:
+      broker:
+        condition: service_healthy
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var client = mqtt.connect('mqtt://broker:1883');
+        var messageCount = 0;
+        var connectedTime = Date.now();
+
+        client.on('connect', function() {
+          console.log('[SUB1] Connected, subscribing to spatial/+');
+          client.subscribe('spatial/+');
+        });
+
+        client.on('message', function(topic, message) {
+          messageCount++;
+          var freeMem = Math.round(os.freemem() / 1024 / 1024);
+          var totalMem = Math.round(os.totalmem() / 1024 / 1024);
+          console.log('[SUB1] RECV #' + messageCount + ' | Topic: ' + topic + ' | Memory: ' + freeMem + '/' + totalMem + 'MB');
+        });
+
+        setInterval(function() {
+          console.log('[SUB1 STATS] Total received: ' + messageCount);
+        }, 15000);
+        "
+
+  subscriber2:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-2
+    depends_on:
+      broker:
+        condition: service_healthy
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var client = mqtt.connect('mqtt://broker:1883');
+        var messageCount = 0;
+        var connectedTime = Date.now();
+
+        client.on('connect', function() {
+          console.log('[SUB2] Connected, subscribing to spatial/pub1 and spatial/pub2');
+          client.subscribe('spatial/pub1');
+          client.subscribe('spatial/pub2');
+        });
+
+        client.on('message', function(topic, message) {
+          messageCount++;
+          var freeMem = Math.round(os.freemem() / 1024 / 1024);
+          var totalMem = Math.round(os.totalmem() / 1024 / 1024);
+          console.log('[SUB2] RECV #' + messageCount + ' | Topic: ' + topic + ' | Memory: ' + freeMem + '/' + totalMem + 'MB');
+        });
+
+        setInterval(function() {
+          console.log('[SUB2 STATS] Total received: ' + messageCount);
+        }, 15000);
+        "
+
+  subscriber3:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-3
+    depends_on:
+      broker:
+        condition: service_healthy
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var client = mqtt.connect('mqtt://broker:1883');
+        var messageCount = 0;
+        var connectedTime = Date.now();
+
+        client.on('connect', function() {
+          console.log('[SUB3] Connected, subscribing to all topics (#)');
+          client.subscribe('#');
+        });
+
+        client.on('message', function(topic, message) {
+          messageCount++;
+          var freeMem = Math.round(os.freemem() / 1024 / 1024);
+          var totalMem = Math.round(os.totalmem() / 1024 / 1024);
+          console.log('[SUB3] RECV #' + messageCount + ' | Topic: ' + topic + ' | Memory: ' + freeMem + '/' + totalMem + 'MB');
+        });
+
+        setInterval(function() {
+          console.log('[SUB3 STATS] Total received: ' + messageCount);
+        }, 15000);
+        "
+
+networks:
+  mqtt-network:
+    driver: bridge
+
+volumes:
+  broker-data:

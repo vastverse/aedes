@@ -1,0 +1,3286 @@
+version: '3.8'
+
+services:
+  broker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aedes-broker
+    ports:
+      - "1883:1883"
+    volumes:
+      - broker-data:/app/data
+      - ./logs:/app/logs
+    environment:
+      - NODE_ENV=production
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').createConnection(1883, '127.0.0.1', function(){process.exit(0)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var aedes = require('./aedes.js');
+        var net = require('net');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'BROKER'});
+        var broker = aedes.createServer();
+        var connectedClients = 0;
+        var totalPublished = 0;
+
+        logger.logInfo('Aedes MQTT Broker starting', {port: 1883});
+
+        broker.on('clientConnect', function(client) {
+          connectedClients++;
+          logger.logConnection(client.id, 'CONNECT', connectedClients);
+        });
+
+        broker.on('clientDisconnect', function(client) {
+          connectedClients--;
+          logger.logConnection(client.id, 'DISCONNECT', connectedClients);
+        });
+
+        broker.on('publish', function(packet, client) {
+          totalPublished++;
+          var payload = packet.payload ? packet.payload.toString() : '';
+          logger.logPublish(totalPublished, packet.topic, payload, client ? client.id : 'system');
+        });
+
+        broker.on('subscribe', function(subscriptions, client) {
+          var topics = subscriptions.map(function(s) { return s.topic; });
+          logger.logSubscription(client.id, topics, 'SUBSCRIBE');
+        });
+
+        net.createServer(broker.handle.bind(broker)).listen(1883, function() {
+          logger.logInfo('Broker listening', {port: 1883});
+        });
+
+        setInterval(function() {
+          var usedMem = (require('os').totalmem() - require('os').freemem()) / 1024 / 1024;
+          var totalMem = require('os').totalmem() / 1024 / 1024;
+          logger.logStats({
+            connected_clients: connectedClients,
+            total_published: totalPublished,
+            memory_used_mb: Math.round(usedMem),
+            memory_total_mb: Math.round(totalMem),
+            uptime_seconds: Math.floor(process.uptime())
+          });
+        }, 10000);
+        "
+
+  publisher1:
+    build:
+      context: .
+      dockerfile: Dockerfile.pub
+    container_name: mqtt-publisher-1
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'PUB1'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'publisher1',
+          reconnectPeriod: 3000
+        });
+
+        var messageCount = 0;
+        var targetMessages = 100;
+        var publishInterval = 1000;
+        var pubTopic = 'test/pub1/data';
+
+        client.on('connect', function() {
+          logger.logInfo('Publisher 1 connected', {clientId: 'publisher1'});
+          
+          var publishTimer = setInterval(function() {
+            if (messageCount >= targetMessages) {
+              clearInterval(publishTimer);
+              clearInterval(memoryTimer);
+              logger.logInfo('Publisher 1 completed', {
+                total_published: messageCount,
+                target: targetMessages
+              });
+              setTimeout(function() { process.exit(0); }, 5000);
+              return;
+            }
+            
+            messageCount++;
+            var payload = JSON.stringify({
+              publisher: 1,
+              message_number: messageCount,
+              timestamp: new Date().toISOString(),
+              data: 'Sample data from publisher 1'
+            });
+            
+            client.publish(pubTopic, payload, function(err) {
+              if (!err) {
+                logger.logPublish(messageCount, pubTopic, payload, 'publisher1');
+              }
+            });
+          }, publishInterval);
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Publisher 1 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  publisher2:
+    build:
+      context: .
+      dockerfile: Dockerfile.pub
+    container_name: mqtt-publisher-2
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'PUB2'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'publisher2',
+          reconnectPeriod: 3000
+        });
+
+        var messageCount = 0;
+        var targetMessages = 100;
+        var publishInterval = 1000;
+        var pubTopic = 'test/pub2/data';
+
+        client.on('connect', function() {
+          logger.logInfo('Publisher 2 connected', {clientId: 'publisher2'});
+          
+          var publishTimer = setInterval(function() {
+            if (messageCount >= targetMessages) {
+              clearInterval(publishTimer);
+              clearInterval(memoryTimer);
+              logger.logInfo('Publisher 2 completed', {
+                total_published: messageCount,
+                target: targetMessages
+              });
+              setTimeout(function() { process.exit(0); }, 5000);
+              return;
+            }
+            
+            messageCount++;
+            var payload = JSON.stringify({
+              publisher: 2,
+              message_number: messageCount,
+              timestamp: new Date().toISOString(),
+              data: 'Sample data from publisher 2'
+            });
+            
+            client.publish(pubTopic, payload, function(err) {
+              if (!err) {
+                logger.logPublish(messageCount, pubTopic, payload, 'publisher2');
+              }
+            });
+          }, publishInterval);
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Publisher 2 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber1:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-1
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB1'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber1',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 1 connected', {clientId: 'subscriber1'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber1', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 1 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 1 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber2:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-2
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB2'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber2',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 2 connected', {clientId: 'subscriber2'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber2', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 2 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 2 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber3:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-3
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB3'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber3',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 3 connected', {clientId: 'subscriber3'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber3', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 3 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 3 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber4:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-4
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB4'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber4',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 4 connected', {clientId: 'subscriber4'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber4', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 4 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 4 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber5:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-5
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB5'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber5',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 5 connected', {clientId: 'subscriber5'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber5', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 5 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 5 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber6:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-6
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB6'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber6',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 6 connected', {clientId: 'subscriber6'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber6', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 6 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 6 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber7:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-7
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB7'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber7',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 7 connected', {clientId: 'subscriber7'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber7', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 7 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 7 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber8:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-8
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB8'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber8',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 8 connected', {clientId: 'subscriber8'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber8', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 8 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 8 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber9:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-9
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB9'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber9',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 9 connected', {clientId: 'subscriber9'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber9', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 9 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 9 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber10:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-10
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB10'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber10',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 10 connected', {clientId: 'subscriber10'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber10', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 10 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 10 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber11:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-11
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB11'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber11',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 11 connected', {clientId: 'subscriber11'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber11', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 11 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 11 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber12:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-12
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB12'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber12',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 12 connected', {clientId: 'subscriber12'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber12', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 12 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 12 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber13:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-13
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB13'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber13',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 13 connected', {clientId: 'subscriber13'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber13', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 13 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 13 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber14:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-14
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB14'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber14',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 14 connected', {clientId: 'subscriber14'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber14', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 14 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 14 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber15:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-15
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB15'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber15',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 15 connected', {clientId: 'subscriber15'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber15', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 15 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 15 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber16:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-16
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB16'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber16',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 16 connected', {clientId: 'subscriber16'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber16', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 16 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 16 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber17:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-17
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB17'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber17',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 17 connected', {clientId: 'subscriber17'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber17', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 17 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 17 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber18:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-18
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB18'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber18',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 18 connected', {clientId: 'subscriber18'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber18', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 18 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 18 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber19:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-19
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB19'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber19',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 19 connected', {clientId: 'subscriber19'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber19', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 19 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 19 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber20:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-20
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB20'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber20',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 20 connected', {clientId: 'subscriber20'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber20', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 20 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 20 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber21:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-21
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB21'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber21',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 21 connected', {clientId: 'subscriber21'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber21', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 21 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 21 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber22:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-22
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB22'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber22',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 22 connected', {clientId: 'subscriber22'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber22', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 22 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 22 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber23:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-23
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB23'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber23',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 23 connected', {clientId: 'subscriber23'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber23', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 23 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 23 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber24:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-24
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB24'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber24',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 24 connected', {clientId: 'subscriber24'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber24', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 24 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 24 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber25:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-25
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB25'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber25',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 25 connected', {clientId: 'subscriber25'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber25', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 25 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 25 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber26:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-26
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB26'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber26',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 26 connected', {clientId: 'subscriber26'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber26', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 26 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 26 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber27:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-27
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB27'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber27',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 27 connected', {clientId: 'subscriber27'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber27', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 27 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 27 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber28:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-28
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB28'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber28',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 28 connected', {clientId: 'subscriber28'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber28', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 28 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 28 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber29:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-29
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB29'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber29',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 29 connected', {clientId: 'subscriber29'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber29', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 29 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 29 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber30:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-30
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB30'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber30',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 30 connected', {clientId: 'subscriber30'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber30', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 30 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 30 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber31:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-31
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB31'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber31',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 31 connected', {clientId: 'subscriber31'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber31', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 31 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 31 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber32:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-32
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB32'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber32',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 32 connected', {clientId: 'subscriber32'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber32', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 32 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 32 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber33:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-33
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB33'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber33',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 33 connected', {clientId: 'subscriber33'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber33', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 33 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 33 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber34:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-34
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB34'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber34',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 34 connected', {clientId: 'subscriber34'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber34', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 34 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 34 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber35:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-35
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB35'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber35',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 35 connected', {clientId: 'subscriber35'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber35', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 35 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 35 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber36:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-36
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB36'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber36',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 36 connected', {clientId: 'subscriber36'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber36', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 36 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 36 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber37:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-37
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB37'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber37',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 37 connected', {clientId: 'subscriber37'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber37', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 37 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 37 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber38:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-38
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB38'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber38',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 38 connected', {clientId: 'subscriber38'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber38', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 38 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 38 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber39:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-39
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB39'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber39',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 39 connected', {clientId: 'subscriber39'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber39', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 39 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 39 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber40:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-40
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB40'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber40',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 40 connected', {clientId: 'subscriber40'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber40', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 40 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 40 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber41:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-41
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB41'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber41',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 41 connected', {clientId: 'subscriber41'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber41', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 41 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 41 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber42:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-42
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB42'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber42',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 42 connected', {clientId: 'subscriber42'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber42', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 42 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 42 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber43:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-43
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB43'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber43',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 43 connected', {clientId: 'subscriber43'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber43', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 43 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 43 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber44:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-44
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB44'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber44',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 44 connected', {clientId: 'subscriber44'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber44', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 44 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 44 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber45:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-45
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB45'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber45',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 45 connected', {clientId: 'subscriber45'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber45', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 45 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 45 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber46:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-46
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB46'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber46',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 46 connected', {clientId: 'subscriber46'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber46', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 46 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 46 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber47:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-47
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB47'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber47',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 47 connected', {clientId: 'subscriber47'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber47', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 47 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 47 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber48:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-48
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB48'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber48',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 48 connected', {clientId: 'subscriber48'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber48', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 48 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 48 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber49:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-49
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB49'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber49',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 49 connected', {clientId: 'subscriber49'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber49', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 49 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 49 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber50:
+    build:
+      context: .
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-subscriber-50
+    depends_on:
+      broker:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB50'});
+
+        var client = mqtt.connect('mqtt://broker:1883', {
+          clientId: 'subscriber50',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 50 connected', {clientId: 'subscriber50'});
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('subscriber50', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 50 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 50 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+networks:
+  mqtt-network:
+    driver: bridge
+
+volumes:
+  broker-data:
+    driver: local

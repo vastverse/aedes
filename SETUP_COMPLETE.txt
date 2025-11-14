@@ -1,0 +1,265 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                                                                            ║
+║       AEDES MQTT DYNAMIC TESTING SYSTEM - COMPLETE SETUP                  ║
+║                                                                            ║
+║                  Your Test: 2 Publishers, 50 Subscribers                   ║
+║                                                                            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚠️  CURRENT STATUS: Prerequisites Missing
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Your Errors:
+  ✗ docker: command not found
+  ✗ ModuleNotFoundError: No module named 'pandas'
+
+Fix Time: ~10 minutes
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ WHAT'S BEEN SET UP FOR YOU
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Executable Scripts:
+  ✓ ./generate_compose.py      - Generate docker-compose with custom config
+  ✓ ./test-mqtt.sh             - One-command test runner
+  ✓ ./setup-environment.sh      - Auto-install all dependencies
+  ✓ ./INSTALLATION_QUICK.sh     - Show installation instructions
+
+Documentation:
+  ✓ GETTING_STARTED.md         - Your starting point (READ THIS!)
+  ✓ INSTALLATION.md            - Detailed installation & troubleshooting
+  ✓ STEP_BY_STEP.md            - Complete step-by-step guide
+  ✓ QUICK_START_TESTING.md     - Quick reference card
+  ✓ TESTING_GUIDE.md           - Comprehensive testing guide
+  ✓ TESTING_QUICKREF.txt       - Quick reference (text format)
+  ✓ README_LOGGING.md          - Logging system documentation
+
+Core Files:
+  ✓ lib/logger.js              - JSON logging utility (prebuilt)
+  ✓ docker-compose.yml         - Ready-to-run (or customize)
+  ✓ Dockerfile*                - Container definitions
+  ✓ analyze_logs.py            - Analysis tool with graphs
+  ✓ logs_to_csv.py             - JSON to CSV converter
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🚀 QUICK START (3 STEPS)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Step 1: Install Prerequisites (10 minutes)
+──────────────────────────────────────────
+Option A - Automatic (Recommended):
+  cd /Users/vo/Documents/vast_dev/vast_js_experiments/aedes
+  ./setup-environment.sh
+
+Option B - Manual:
+  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  brew install --cask docker
+  open /Applications/Docker.app
+  python3 -m pip install pandas matplotlib numpy
+
+Step 2: Generate Test Configuration (1 minute)
+───────────────────────────────────────────────
+  python3 generate_compose.py --publishers 2 --subscribers 50 --messages 100
+
+Step 3: Run Test (2-3 minutes)
+───────────────────────────────
+  docker-compose up
+
+Then Analyze:
+  python3 analyze_logs.py logs/pub1.jsonl
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📖 WHERE TO START
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. READ: GETTING_STARTED.md
+   → Complete instructions from start to finish
+
+2. If Installation Issues:
+   → Read: INSTALLATION.md
+   → Run: ./setup-environment.sh
+
+3. If You Prefer Manual Steps:
+   → Read: STEP_BY_STEP.md
+   → Follow each step carefully
+
+4. After Installation:
+   → Run: python3 generate_compose.py --publishers 2 --subscribers 50 --messages 100
+   → Run: docker-compose up
+
+5. Analysis:
+   → Python: python3 analyze_logs.py logs/pub1.jsonl
+   → CSV: python3 logs_to_csv.py logs/pub1.jsonl logs/pub1.csv
+   → Excel: Open logs/pub1.csv
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🔄 YOUR TEST PARAMETERS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Configuration:
+  • Publishers:             2
+  • Subscribers:            50
+  • Messages per publisher: 100
+  • Message interval:       1000 ms
+  • Total messages sent:    200
+  • Total deliveries:       10,000 (200 × 50)
+
+Expected Results:
+  • Test duration:          2-3 minutes
+  • Memory per container:   30-50 MB
+  • Total log size:         5-10 MB
+  • Latency:                50-200 ms
+  • Log format:             JSON → CSV → Analysis
+
+Output:
+  logs/broker.jsonl          - Broker events
+  logs/pub1.jsonl            - Publisher 1 events
+  logs/pub2.jsonl            - Publisher 2 events
+  logs/sub1.jsonl to sub50.jsonl - Subscriber events
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚡ CUSTOMIZATION EXAMPLES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Change Test Size:
+
+  Light test:
+    python3 generate_compose.py -p 1 -s 10 -m 50
+
+  Medium test:
+    python3 generate_compose.py -p 3 -s 30 -m 100
+
+  Heavy test:
+    python3 generate_compose.py -p 5 -s 100 -m 500
+
+  Your test:
+    python3 generate_compose.py -p 2 -s 50 -m 100
+
+  Extreme test:
+    python3 generate_compose.py -p 10 -s 200 -m 1000 -i 50
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 IMMEDIATE NEXT ACTIONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. NOW:
+   Read GETTING_STARTED.md
+   
+2. INSTALL DEPENDENCIES:
+   ./setup-environment.sh
+   
+3. VERIFY INSTALLATION:
+   docker --version
+   python3 -c "import pandas"
+   
+4. GENERATE CONFIGURATION:
+   python3 generate_compose.py --publishers 2 --subscribers 50 --messages 100
+   
+5. RUN TEST:
+   docker-compose up
+   (Wait 2-3 minutes)
+   
+6. ANALYZE:
+   python3 analyze_logs.py logs/pub1.jsonl
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📊 DATA ANALYSIS TOOLS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Quick Analysis (Python):
+  python3 analyze_logs.py logs/pub1.jsonl
+
+Convert to CSV:
+  python3 logs_to_csv.py logs/pub1.jsonl logs/pub1.csv
+
+Batch Convert All:
+  for f in logs/*.jsonl; do
+    python3 logs_to_csv.py "$f" "${f%.jsonl}.csv"
+  done
+
+Excel Analysis:
+  Open logs/pub1.csv in Excel
+
+MATLAB Analysis:
+  T = readtable('logs/pub1.csv')
+  plot(T.timestamp, T.used_mb)
+
+Custom Python:
+  import json, pandas as pd
+  logs = [json.loads(line) for line in open('logs/pub1.jsonl')]
+  df = pd.DataFrame(logs)
+  # Your analysis here
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ CHECKLIST
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Before running tests:
+  [ ] Read GETTING_STARTED.md
+  [ ] Run ./setup-environment.sh OR manually install Docker + packages
+  [ ] Verify: docker --version (should work)
+  [ ] Verify: python3 -c "import pandas" (should work)
+  [ ] Check: generate_compose.py exists
+  [ ] Check: lib/logger.js exists
+
+Ready to test:
+  [ ] Run: python3 generate_compose.py --publishers 2 --subscribers 50 --messages 100
+  [ ] Run: docker-compose up
+  [ ] Wait: 2-3 minutes for test to complete
+  [ ] Run: python3 analyze_logs.py logs/pub1.jsonl
+  [ ] Check: logs/ directory for JSONL files
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎓 WHAT THIS SYSTEM TESTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+This is a complete MQTT testing system that:
+
+✓ Simulates IoT pub/sub scenarios
+✓ Generates structured JSON logs
+✓ Measures performance metrics
+✓ Tracks message latency
+✓ Monitors resource usage
+✓ Exports data to CSV for analysis
+✓ Works with Python, MATLAB, Excel
+✓ Scales from 1 to 500+ subscribers
+✓ Runs in Docker containers
+✓ Ready for scientific analysis
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📞 HELP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Documentation Files (in order of usefulness):
+  1. GETTING_STARTED.md      - START HERE!
+  2. INSTALLATION.md         - Installation & troubleshooting
+  3. STEP_BY_STEP.md         - Detailed walkthrough
+  4. QUICK_START_TESTING.md  - Quick reference
+  5. TESTING_GUIDE.md        - Comprehensive guide
+  6. README_LOGGING.md       - Logging details
+  7. SAMPLE_LOGS.md          - Example outputs
+
+Scripts You Can Run:
+  1. ./setup-environment.sh   - Auto install everything
+  2. ./generate_compose.py    - Create custom docker-compose
+  3. ./test-mqtt.sh           - One-command test runner
+  4. ./analyze_logs.py        - Analyze test results
+  5. ./logs_to_csv.py         - Convert logs to CSV
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🚀 READY? Start with:
+
+   cat GETTING_STARTED.md
+
+Then:
+
+   ./setup-environment.sh
+
+Then:
+
+   python3 generate_compose.py --publishers 2 --subscribers 50 --messages 100
+   docker-compose up
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

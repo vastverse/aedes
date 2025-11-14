@@ -1,0 +1,161 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║           DYNAMIC MQTT TESTING - QUICK REFERENCE CARD                      ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+YOUR TEST: 2 Publishers, 50 Subscribers, 100 Messages
+═══════════════════════════════════════════════════════════════════════════
+
+🚀 FASTEST WAY (4 COMMANDS):
+
+  1. cd /Users/vo/Documents/vast_dev/vast_js_experiments/aedes
+  2. python3 generate_compose.py --publishers 2 --subscribers 50 --messages 100
+  3. docker-compose up                    (wait 2-3 minutes)
+  4. python3 analyze_logs.py logs/pub1.jsonl
+
+═══════════════════════════════════════════════════════════════════════════
+
+📝 DETAILED STEP-BY-STEP:
+
+  Step 1: Generate Configuration
+    python3 generate_compose.py --publishers 2 --subscribers 50 --messages 100
+  
+  Step 2: Clean Logs
+    rm -rf logs && mkdir -p logs
+  
+  Step 3: Run Test
+    docker-compose up
+    (wait for "Publisher 1 completed" and "Publisher 2 completed")
+  
+  Step 4: Stop Containers
+    docker-compose down
+  
+  Step 5: Analyze
+    python3 analyze_logs.py logs/pub1.jsonl
+  
+  Step 6: Convert to CSV
+    python3 logs_to_csv.py logs/pub1.jsonl logs/pub1.csv
+  
+  Step 7: Open in Excel/MATLAB
+    - Excel: File → Open → logs/pub1.csv
+    - MATLAB: T = readtable('logs/pub1.csv')
+
+═══════════════════════════════════════════════════════════════════════════
+
+⚡ HELPER SCRIPT (ONE COMMAND):
+
+  ./test-mqtt.sh 2 50 100
+  
+  This does everything automatically:
+    ✓ Generate config
+    ✓ Clean logs
+    ✓ Run test
+    ✓ Stop containers
+    ✓ Show results
+
+═══════════════════════════════════════════════════════════════════════════
+
+🎛️ COMMON TEST SCENARIOS:
+
+  Light:    python3 generate_compose.py -p 1 -s 10 -m 50          (1 min)
+  Medium:   python3 generate_compose.py -p 3 -s 30 -m 100         (2 min)
+  Your Case: python3 generate_compose.py -p 2 -s 50 -m 100        (2-3 min)
+  Heavy:    python3 generate_compose.py -p 5 -s 100 -m 500        (3-5 min)
+  Extreme:  python3 generate_compose.py -p 10 -s 200 -m 1000      (1 min)
+
+═══════════════════════════════════════════════════════════════════════════
+
+📊 PARAMETER GUIDE:
+
+  -p, --publishers NUMBERS     (1-10+)     How many publishers
+  -s, --subscribers NUMBER     (1-500+)    How many subscribers  
+  -m, --messages NUMBER        (1-10000+)  Messages per publisher
+  -i, --interval MILLISECONDS  (50-10000)  Delay between messages
+
+  Total messages = publishers × subscribers × messages
+  Your case: 2 × 50 × 100 = 10,000 message deliveries
+
+═══════════════════════════════════════════════════════════════════════════
+
+📂 OUTPUT FILES:
+
+  logs/broker.jsonl       → Broker events
+  logs/pub1.jsonl         → Publisher 1 events
+  logs/pub2.jsonl         → Publisher 2 events
+  logs/sub1.jsonl         → Subscriber 1 events
+  ... 
+  logs/sub50.jsonl        → Subscriber 50 events
+
+  Format: JSONL (one JSON object per line)
+  Size: ~5-10 MB total for your test
+
+═══════════════════════════════════════════════════════════════════════════
+
+🔍 REAL-TIME MONITORING (Open Another Terminal):
+
+  watch -n 1 'wc -l logs/*.jsonl'     (watch log growth)
+  docker ps                           (check containers)
+  docker stats                        (monitor memory/CPU)
+
+═══════════════════════════════════════════════════════════════════════════
+
+📈 ANALYSIS COMMANDS:
+
+  Analyze publisher:   python3 analyze_logs.py logs/pub1.jsonl
+  Analyze broker:      python3 analyze_logs.py logs/broker.jsonl
+  Analyze subscriber:  python3 analyze_logs.py logs/sub1.jsonl
+  
+  Convert to CSV:      python3 logs_to_csv.py logs/pub1.jsonl logs/pub1.csv
+  Convert all:         for f in logs/*.jsonl; do python3 logs_to_csv.py "$f" "${f%.jsonl}.csv"; done
+
+═══════════════════════════════════════════════════════════════════════════
+
+🛑 STOPPING & CLEANING:
+
+  Stop containers:     docker-compose down
+  Remove volumes:      docker-compose down -v
+  Clean logs:          rm -rf logs/*
+  Remove old test:     rm -rf logs && mv logs logs_backup
+
+═══════════════════════════════════════════════════════════════════════════
+
+🐛 QUICK TROUBLESHOOTING:
+
+  Port 1883 in use:        docker-compose down -v && docker rm -f $(docker ps -aq)
+  Permission denied:       chmod 777 logs
+  Container won't start:   docker logs mqtt-publisher-1
+  Empty logs:              docker logs aedes-broker
+  Test too slow:           Reduce --interval (default 1000ms)
+  Out of memory:           Reduce --subscribers or --messages
+
+═══════════════════════════════════════════════════════════════════════════
+
+📚 DOCUMENTATION FILES:
+
+  STEP_BY_STEP.md         ← YOU ARE HERE (detailed instructions)
+  QUICK_START_TESTING.md  ← Quick reference with examples
+  TESTING_GUIDE.md        ← Complete guide with all details
+  README_LOGGING.md       ← Logging system documentation
+  SAMPLE_LOGS.md          ← Example log outputs
+
+═══════════════════════════════════════════════════════════════════════════
+
+✅ EXPECTED RESULTS (2P/50S/100M):
+
+  ✓ Broker:             1 running
+  ✓ Publishers:         2 running (send 200 total messages)
+  ✓ Subscribers:        50 running (receive 10,000 message deliveries)
+  ✓ Test duration:      2-3 minutes
+  ✓ Memory per service: 30-50 MB
+  ✓ Log files:          52 files (1 broker + 2 pubs + 49 subs)
+  ✓ Log total size:     5-10 MB
+  ✓ Latency:            50-200 ms (first message)
+
+═══════════════════════════════════════════════════════════════════════════
+
+🎯 READY? RUN THIS:
+
+  cd /Users/vo/Documents/vast_dev/vast_js_experiments/aedes
+  python3 generate_compose.py --publishers 2 --subscribers 50 --messages 100
+  docker-compose up
+
+═══════════════════════════════════════════════════════════════════════════

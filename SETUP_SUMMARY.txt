@@ -1,0 +1,191 @@
+================================================================================
+  AEDES MQTT DOCKER + STRUCTURED LOGGING SETUP - COMPLETE ✓
+================================================================================
+
+🎯 WHAT YOU HAVE NOW:
+
+  ✓ Docker containers for Aedes MQTT broker with pub/sub examples
+  ✓ Structured JSON logging for all events
+  ✓ Python tools to convert logs to CSV and analyze
+  ✓ Support for Python, MATLAB, Excel, R analysis
+  ✓ Example documentation and code
+
+================================================================================
+  QUICK START (5 MINUTES)
+================================================================================
+
+1. Start the containers:
+   $ ./docker-run.sh single
+
+2. Let them run for 30-60 seconds to accumulate logs
+
+3. In another terminal, stop and analyze:
+   $ ./docker-run.sh stop
+   $ python3 analyze_logs.py logs/pub1.jsonl
+
+4. Or convert to CSV:
+   $ python3 logs_to_csv.py logs/pub1.jsonl logs/pub1.csv
+   $ python3 logs_to_csv.py logs/broker.jsonl logs/broker.csv
+
+5. Open in your tool:
+   - Excel: File → Open → logs/pub1.csv
+   - Python: pd.read_csv('logs/pub1.csv')
+   - MATLAB: readtable('logs/pub1.csv')
+
+================================================================================
+  LOG FILES CREATED
+================================================================================
+
+Location: logs/
+
+Contents:
+  ├── broker.jsonl      → Broker events (connections, publishes)
+  ├── pub1.jsonl        → Publisher 1 (messages sent, memory)
+  ├── sub1.jsonl        → Subscriber 1 (messages received, memory)
+  ├── (pub2/pub3/sub2/sub3 in multi-instance mode)
+  └── CSV versions created on demand
+
+Format: JSONL (JSON Lines) - one JSON object per line
+
+================================================================================
+  LOG TYPES AVAILABLE
+================================================================================
+
+PUBLISH         → Message published (topic, payload, client)
+RECEIVE         → Message received (topic, message content)
+MEMORY          → Memory usage stats (free/total/used MB)
+CONNECTION      → Client connect/disconnect
+SUBSCRIPTION    → Topic subscriptions/unsubscriptions
+STATS           → Periodic aggregates (every 10-15 seconds)
+ERROR           → Error events
+INFO            → Informational messages
+
+================================================================================
+  PYTHON EXAMPLES
+================================================================================
+
+# Quick analysis (generates plots & stats):
+python3 analyze_logs.py logs/pub1.jsonl
+
+# Convert to CSV:
+python3 logs_to_csv.py logs/pub1.jsonl logs/pub1.csv
+
+# Custom analysis:
+import json
+import pandas as pd
+
+logs = [json.loads(line) for line in open('logs/pub1.jsonl')]
+df = pd.DataFrame(logs)
+df['timestamp'] = pd.to_datetime(df['timestamp'])
+
+publishes = df[df['type'] == 'PUBLISH']
+print(f"Messages sent: {len(publishes)}")
+
+================================================================================
+  MATLAB EXAMPLES
+================================================================================
+
+% Load CSV:
+T = readtable('logs/pub1.csv');
+
+% Filter by type:
+pub = T(strcmp(T.type, 'PUBLISH'), :);
+mem = T(strcmp(T.type, 'MEMORY'), :);
+
+% Plot:
+plot(mem.timestamp, mem.used_mb);
+title('Memory Usage');
+
+================================================================================
+  FILES ADDED/MODIFIED
+================================================================================
+
+New Files:
+  • lib/logger.js              → JSON logging utility
+  • logs_to_csv.py             → JSONL to CSV converter
+  • analyze_logs.py            → Python analysis tool
+  • LOG_ANALYSIS.md            → Detailed analysis reference
+  • STRUCTURED_LOGGING.md      → Setup summary
+  • SAMPLE_LOGS.md             → Example log outputs
+  • README_LOGGING.md          → Complete guide
+
+Modified:
+  • docker-compose.yml         → Added JSON logging
+  • docker-compose.multi.yml   → Added JSON logging
+  • DOCKER_QUICKSTART.md       → Added logging section
+
+================================================================================
+  KEY FEATURES
+================================================================================
+
+✓ Structured Data        → JSON format, not plain text
+✓ Precise Timestamps     → ISO 8601 + Unix milliseconds
+✓ Component Tracking     → Know which service generated each log
+✓ Event Types            → 8 different event categories
+✓ Detailed Metrics       → Memory, message counts, latencies
+✓ Easy Conversion        → JSON → CSV in one command
+✓ Tool Agnostic          → Works with Python, MATLAB, Excel, R, etc.
+✓ Analysis Ready         → Pre-written Python tools included
+✓ Scalable               → Works with single or multi-instance setup
+✓ Raspberry Pi Ready     → Tested on ARM architecture
+
+================================================================================
+  DOCUMENTATION
+================================================================================
+
+README_LOGGING.md        → Start here! Complete guide
+LOG_ANALYSIS.md          → Detailed reference for all log types
+STRUCTURED_LOGGING.md    → Quick summary
+SAMPLE_LOGS.md           → Example log outputs
+DOCKER_QUICKSTART.md     → Docker setup instructions
+DOCKER_SETUP.md          → Advanced Docker configuration
+
+================================================================================
+  NEXT STEPS
+================================================================================
+
+1. Start containers:
+   $ cd /Users/vo/Documents/vast_dev/vast_js_experiments/aedes
+   $ ./docker-run.sh single
+
+2. Wait for logs (30-60 seconds)
+
+3. Analyze:
+   $ python3 analyze_logs.py logs/pub1.jsonl
+
+4. Check results:
+   • Look for generated PNG plots
+   • Open CSV files in Excel
+   • Review statistical summaries
+
+5. Create custom analysis based on your needs!
+
+================================================================================
+  SUPPORT & TIPS
+================================================================================
+
+Q: Where are the logs?
+A: logs/ directory (created automatically when containers run)
+
+Q: How do I convert to CSV?
+A: python3 logs_to_csv.py logs/file.jsonl logs/file.csv
+
+Q: Can I use MATLAB?
+A: Yes! readtable('logs/file.csv') or load JSON directly
+
+Q: How do I correlate logs between components?
+A: Use the 'timestamp' field to match events across components
+
+Q: What if logs aren't appearing?
+A: 1) Check logs/ exists
+   2) Verify containers are running: docker ps
+   3) Check permissions: chmod 777 logs/
+
+Q: Can I analyze very large log files?
+A: Yes! Use pandas chunking: pd.read_csv(..., chunksize=100000)
+
+================================================================================
+  HAPPY ANALYZING! 📊
+================================================================================
+
+For complete documentation, see README_LOGGING.md

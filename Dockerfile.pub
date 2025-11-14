@@ -1,0 +1,24 @@
+# Publisher example container
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Copy package files
+COPY package.json package-lock.json* ./
+
+# Install dependencies
+RUN npm ci --only=production
+
+# Copy example files
+COPY example/publisher.js ./publisher.js
+
+# Default environment variables (can be overridden)
+ENV MQTT_HOST=localhost \
+    MQTT_PORT=1883 \
+    PUB_X=10 \
+    PUB_Y=10 \
+    PUB_R=30 \
+    PUB_RATE=1000
+
+# Run publisher - adjust hostname and port
+CMD ["node", "publisher.js", "10", "10", "30", "1883"]
