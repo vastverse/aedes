@@ -1,0 +1,42 @@
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Copy package files
+COPY package.json package-lock.json* ./
+
+# Install dependencies
+RUN npm ci --only=production
+
+# Install MQTT client library
+RUN npm install mqtt
+
+# Create entrypoint script
+RUN echo '#!/bin/sh' > /app/start.sh && \
+    echo 'X_COORD=${X_COORD:-50}' >> /app/start.sh && \
+    echo 'Y_COORD=${Y_COORD:-50}' >> /app/start.sh && \
+    echo 'RADIUS=${RADIUS:-50}' >> /app/start.sh && \
+    echo 'CHANNEL=${CHANNEL:-1}' >> /app/start.sh && \
+    echo 'MQTT_HOST=${MQTT_HOST:-localhost}' >> /app/start.sh && \
+    echo 'MQTT_PORT=${MQTT_PORT:-1883}' >> /app/start.sh && \
+    echo 'CLIENT_ID=${CLIENT_ID:-spatial-subscriber}' >> /app/start.sh && \
+    echo 'cat > /app/run-subscriber.js << EOF' >> /app/start.sh && \
+    echo 'const mqtt = require("mqtt");' >> /app/start.sh && \
+    echo 'const client = mqtt.connect("mqtt://${MQTT_HOST}:${MQTT_PORT}", {clientId: "${CLIENT_ID}"});' >> /app/start.sh && \
+    echo 'const subscribe = {x: ${X_COORD}, y: ${Y_COORD}, radius: ${RADIUS}, channel: ${CHANNEL}};' >> /app/start.sh && \
+    echo 'const topic = "sp: <" + JSON.stringify(subscribe) + ">";' >> /app/start.sh && \
+    echo 'let count = 0;' >> /app/start.sh && \
+    echo 'client.on("connect", () => {' >> /app/start.sh && \
+    echo '  console.log(JSON.stringify({timestamp: new Date().toISOString(), type: "CONNECT", clientId: "${CLIENT_ID}", location: subscribe}));' >> /app/start.sh && \
+    echo '  client.subscribe(topic);' >> /app/start.sh && \
+    echo '  console.log(JSON.stringify({timestamp: new Date().toISOString(), type: "SUBSCRIBE", topic: topic, location: subscribe}));' >> /app/start.sh && \
+    echo '});' >> /app/start.sh && \
+    echo 'client.on("message", (topic, message) => {' >> /app/start.sh && \
+    echo '  count++;' >> /app/start.sh && \
+    echo '  console.log(JSON.stringify({timestamp: new Date().toISOString(), type: "RECEIVE", message_number: count, topic: topic, message: message.toString()}));' >> /app/start.sh && \
+    echo '});' >> /app/start.sh && \
+    echo 'EOF' >> /app/start.sh && \
+    echo 'node /app/run-subscriber.js' >> /app/start.sh && \
+    chmod +x /app/start.sh
+
+CMD ["/app/start.sh"]

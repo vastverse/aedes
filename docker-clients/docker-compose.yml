@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  # Publishers
+  publisher-1:
+    build: .
+    container_name: mqtt-publisher-1
+    environment:
+      - BROKER_HOST=4.221.224.138  # Your Azure normal broker
+      - CLIENT_ID=docker-pub-1
+      - TOPIC=test/docker/pub1
+      - MESSAGE_COUNT=20
+      - INTERVAL_MS=1000
+    command: ["node", "docker-publisher.js"]
+    networks:
+      - mqtt-net
+
+  publisher-2:
+    build: .
+    container_name: mqtt-publisher-2
+    environment:
+      - BROKER_HOST=4.221.224.138
+      - CLIENT_ID=docker-pub-2
+      - TOPIC=test/docker/pub2
+      - MESSAGE_COUNT=15
+      - INTERVAL_MS=1500
+    command: ["node", "docker-publisher.js"]
+    networks:
+      - mqtt-net
+
+  publisher-3:
+    build: .
+    container_name: mqtt-publisher-3
+    environment:
+      - BROKER_HOST=4.221.224.138
+      - CLIENT_ID=docker-pub-3
+      - TOPIC=test/docker/pub3
+      - MESSAGE_COUNT=25
+      - INTERVAL_MS=800
+    command: ["node", "docker-publisher.js"]
+    networks:
+      - mqtt-net
+
+  # Subscribers
+  subscriber-1:
+    build: .
+    container_name: mqtt-subscriber-1
+    environment:
+      - BROKER_HOST=4.221.224.138
+      - CLIENT_ID=docker-sub-1
+      - TOPICS=test/docker/+,test/performance/+
+      - MAX_MESSAGES=60  # Will exit after 60 messages
+    command: ["node", "docker-subscriber.js"]
+    networks:
+      - mqtt-net
+
+  subscriber-2:
+    build: .
+    container_name: mqtt-subscriber-2
+    environment:
+      - BROKER_HOST=4.221.224.138
+      - CLIENT_ID=docker-sub-2
+      - TOPICS=test/+/+
+      - MAX_MESSAGES=0  # Unlimited
+    command: ["node", "docker-subscriber.js"]
+    networks:
+      - mqtt-net
+
+networks:
+  mqtt-net:
+    driver: bridge

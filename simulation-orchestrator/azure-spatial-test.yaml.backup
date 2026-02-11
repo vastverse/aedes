@@ -1,0 +1,59 @@
+# Azure Spatial Broker Testing Configuration
+simulation:
+  name: "MacBook to Azure Spatial Test"
+  start_time: "2025-12-12T20:30:00Z"  # Change to desired test time
+  duration: "4m"
+
+broker:
+  host: "102.37.63.42"  # Azure Spatial MQTT Broker (VM 2) with VAST.js
+  port: 1883
+
+nodes:
+  # MacBook Publisher - Spatial data
+  - id: "macbook-spatial-pub"
+    ip: "localhost"
+    port: 8080
+    role: "publisher"
+    config:
+      message_count: 100
+      interval_ms: 1000
+      topics:
+        - "spatial/location/data"
+        - "spatial/movement/track"
+        - "vast/nodes/position"
+      
+  # MacBook Subscriber - Spatial data
+  - id: "macbook-spatial-sub"
+    ip: "localhost"
+    port: 8081
+    role: "subscriber"
+    config:
+      topics: 
+        - "spatial/+/+"
+        - "vast/+/+"
+        - "location/updates"
+        
+  # MacBook Mixed - Spatial workload
+  - id: "macbook-spatial-mixed"
+    ip: "localhost"
+    port: 8082
+    role: "mixed"
+    config:
+      publishers: 2
+      subscribers: 3
+      message_count: 60
+      interval_ms: 1500
+      topics:
+        - "spatial/simulation/data"
+        - "vast/performance/metrics"
+
+time_sync:
+  method: "coordinator"
+  precision: "100ms"
+  
+logging:
+  level: "INFO"
+  file: "azure-spatial-test.log"
+
+# This configuration tests spatial MQTT functionality
+# with your Azure spatial broker (VAST.js integration)

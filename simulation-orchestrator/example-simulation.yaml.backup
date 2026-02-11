@@ -1,0 +1,63 @@
+# MQTT Simulation Configuration
+# Example: Coordinated test across multiple nodes at specific time
+
+simulation:
+  name: "Distributed MQTT Load Test - Scenario 1"
+  start_time: "2025-12-13T02:00:00Z"  # UTC time - adjust as needed
+  duration: "10m"  # 10 minutes
+
+# Main MQTT Broker (could be one of your Azure VMs)
+broker:
+  host: "4.221.224.138"  # Your normal MQTT broker VM
+  port: 1883
+
+# Participant Nodes
+nodes:
+  # Raspberry Pi 1 - Publisher
+  - id: "pi-sensor-1"
+    ip: "192.168.1.101"  # Replace with actual Pi IP
+    role: "publisher"
+    config:
+      message_count: 600    # 10 minutes * 60 messages/minute
+      interval_ms: 1000     # 1 message per second
+      topic: "sensors/temperature"
+      
+  # Raspberry Pi 2 - Subscriber
+  - id: "pi-monitor-1"
+    ip: "192.168.1.102"   # Replace with actual Pi IP
+    role: "subscriber"
+    config:
+      topics: ["sensors/+", "alerts/#"]
+      
+  # Docker Cluster - Mixed load
+  - id: "docker-cluster-1"
+    ip: "192.168.1.103"   # Docker host IP
+    role: "mixed"
+    config:
+      publishers: 3       # 3 publisher clients
+      subscribers: 5      # 5 subscriber clients
+      message_count: 200
+      interval_ms: 500    # Faster publishing
+      topic: "load/test"
+      
+  # Laptop/Development Machine
+  - id: "dev-machine"
+    ip: "192.168.1.104"   # Your laptop IP
+    role: "subscriber"
+    config:
+      topics: ["sensors/+", "load/+", "#"]  # Subscribe to everything
+      
+  # Second VM - Spatial Publisher (if using spatial setup)
+  - id: "spatial-publisher"
+    ip: "102.37.63.42"    # Your spatial MQTT broker VM
+    role: "publisher" 
+    config:
+      message_count: 300
+      interval_ms: 2000   # Slower spatial messages
+      topic: "spatial/events"
+
+# Time Synchronization Method
+time_sync:
+  method: "ntp"           # Options: "ntp" or "coordinator"
+  server: "pool.ntp.org"  # NTP server for synchronization
+  precision: "100ms"      # Required precision

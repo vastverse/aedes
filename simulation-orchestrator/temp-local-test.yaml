@@ -1,0 +1,54 @@
+# MacBook Local Testing Configuration
+simulation:
+  name: "MacBook Local Test"
+  start_time: "2025-12-12T07:59:31Z"
+  duration: "3m"
+
+broker:
+  host: "4.221.224.138"  # Azure Normal MQTT Broker (VM 1)
+  port: 1883
+
+nodes:
+  # Publisher on MacBook (Process 1)
+  - id: "macbook-publisher"
+    ip: "localhost"
+    port: 8080
+    role: "publisher"
+    config:
+      message_count: 100
+      interval_ms: 1000
+      topics:
+        - "test/macbook/data"
+        - "test/performance"
+      
+  # Subscriber on MacBook (Process 2)  
+  - id: "macbook-subscriber-1"
+    ip: "localhost"
+    port: 8081
+    role: "subscriber"
+    config:
+      topics: 
+        - "test/+/+"
+        - "test/performance"
+        
+  # Mixed client (Process 3)
+  - id: "macbook-mixed"
+    ip: "localhost"
+    port: 8082
+    role: "mixed"
+    config:
+      publishers: 2
+      subscribers: 3
+      message_count: 50
+      interval_ms: 2000
+      topics:
+        - "test/mixed/pub"
+        - "test/mixed/data"
+
+time_sync:
+  method: "coordinator"  # Simpler for local testing
+  precision: "50ms"      # Good precision for local testing
+  
+logging:
+  level: "INFO"
+  file: "macbook-test.log"

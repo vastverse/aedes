@@ -1,0 +1,61 @@
+# Docker Compose Testing Configuration
+simulation:
+  name: "Docker Compose Full Test"
+  start_time: "2025-01-15T20:40:00Z"  # Change to desired test time
+  duration: "4m"
+
+broker:
+  host: "4.221.224.138"  # Azure Normal MQTT Broker (VM 1)
+  port: 1883
+
+nodes:
+  # Publisher container
+  - id: "docker-publisher"
+    ip: "172.20.0.20"
+    port: 8080
+    role: "publisher"
+    config:
+      message_count: 120
+      interval_ms: 1000
+      topics:
+        - "test/docker/publisher"
+        - "test/compose/coordination"
+      
+  # Subscriber container
+  - id: "docker-subscriber"
+    ip: "172.20.0.21"
+    port: 8080
+    role: "subscriber"
+    config:
+      topics: 
+        - "test/+/+"
+        - "test/compose/+"
+        
+  # Mixed workload container
+  - id: "docker-mixed"
+    ip: "172.20.0.22"
+    port: 8080
+    role: "mixed"
+    config:
+      publishers: 2
+      subscribers: 4
+      message_count: 80
+      interval_ms: 1200
+      topics:
+        - "test/docker/mixed"
+        - "test/performance/data"
+
+time_sync:
+  method: "coordinator"
+  precision: "100ms"
+  
+logging:
+  level: "INFO"
+  file: "docker-compose-test.log"
+
+# To run this test:
+# 1. docker compose -f docker-compose-sim.yml up -d
+# 2. Wait ~15 seconds for all services to start
+# 3. The orchestrator container will automatically run this configuration
+# 4. Monitor with: docker logs -f simulation-orchestrator
+# 5. Clean up: docker compose -f docker-compose-sim.yml down

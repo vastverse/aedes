@@ -84,7 +84,7 @@ function Aedes (opts) {
   console.log(opts)
   if (opts.VAST === true) {
     // const matcher = require('vast.js/lib/matcher')
-    const matcher = require('/Users/vo/Documents/vast_dev/vast_js_experiments/VAST.js/lib/matcher.js')
+    const matcher = require('./VAST.js/lib/matcher.js')
     
     let VASTopts = {
       useMQTT : true,

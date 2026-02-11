@@ -1,0 +1,17 @@
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Copy the test subscriber script
+COPY experiments/normal/scripts/test-subscriber.js /app/
+
+# Install mqtt package
+RUN npm install mqtt
+
+# The script will use these environment variables:
+# MQTT_HOST - broker hostname/IP
+# MQTT_PORT - broker port (default 1883)
+# CLIENT_ID - unique client identifier
+# TOPIC - MQTT topic to subscribe to
+
+CMD ["node", "test-subscriber.js"]

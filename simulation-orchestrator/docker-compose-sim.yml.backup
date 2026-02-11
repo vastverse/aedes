@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  orchestrator:
+    image: python:3.9-slim
+    container_name: simulation-orchestrator
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: bash -c "pip install pyyaml paho-mqtt requests && sleep 10 && python3 orchestrator.py docker-compose-test.yaml"
+    depends_on:
+      - publisher-agent
+      - subscriber-agent
+      - mixed-agent
+    networks:
+      mqtt-sim:
+        ipv4_address: 172.20.0.10
+
+  publisher-agent:
+    image: python:3.9-slim
+    container_name: publisher-agent
+    ports:
+      - "8080:8080"
+    volumes:
+      - .:/app
+    working_dir: /app
+    environment:
+      - AGENT_PORT=8080
+    command: bash -c "pip install pyyaml paho-mqtt requests && python3 node-agent.py"
+    networks:
+      mqtt-sim:
+        ipv4_address: 172.20.0.20
+        
+  subscriber-agent:
+    image: python:3.9-slim
+    container_name: subscriber-agent
+    ports:
+      - "8081:8080" 
+    volumes:
+      - .:/app
+    working_dir: /app
+    environment:
+      - AGENT_PORT=8080
+    command: bash -c "pip install pyyaml paho-mqtt requests && python3 node-agent.py"
+    networks:
+      mqtt-sim:
+        ipv4_address: 172.20.0.21
+
+  mixed-agent:
+    image: python:3.9-slim
+    container_name: mixed-agent
+    ports:
+      - "8082:8080"
+    volumes:
+      - .:/app
+    working_dir: /app
+    environment:
+      - AGENT_PORT=8080
+    command: bash -c "pip install pyyaml paho-mqtt requests && python3 node-agent.py"
+    networks:
+      mqtt-sim:
+        ipv4_address: 172.20.0.22
+
+networks:
+  mqtt-sim:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+          gateway: 172.20.0.1

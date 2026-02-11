@@ -1,0 +1,33 @@
+# Deploy standalone normal MQTT broker on a server (e.g., Azure)
+# Usage: docker compose -f docker-compose.broker-normal.yml up -d
+
+services:
+  broker:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    container_name: aedes-broker-normal
+    ports:
+      - "1883:1883"
+    volumes:
+      - broker-data:/app/data
+      - ../broker-logs:/app/logs
+    environment:
+      - NODE_ENV=production
+    networks:
+      - mqtt-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').createConnection(1883, '127.0.0.1', function(){process.exit(0)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+networks:
+  mqtt-network:
+    driver: bridge
+
+volumes:
+  broker-data:
+    driver: local

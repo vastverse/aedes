@@ -1,0 +1,22 @@
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Copy the spatial publisher script
+COPY experiments/spatial/scripts/spatial-publisher.js /app/
+
+# Install mqtt package
+RUN npm install mqtt
+
+# The script will use these environment variables:
+# MQTT_HOST - broker hostname/IP
+# MQTT_PORT - broker port (default 1883)
+# CLIENT_ID - unique client identifier
+# MESSAGE_COUNT - number of messages to publish (default 100)
+# PUBLISH_INTERVAL - milliseconds between messages (default 1000)
+# X_COORD - publisher X coordinate (default 50)
+# Y_COORD - publisher Y coordinate (default 50)
+# RADIUS - publish radius (default 10)
+# CHANNEL - spatial channel (default 1)
+
+CMD ["node", "spatial-publisher.js"]

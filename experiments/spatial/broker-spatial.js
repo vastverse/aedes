@@ -1,25 +1,38 @@
 #!/usr/bin/env node
 
 /**
- * Aedes MQTT Broker with structured logging
- * Simple startup script for Docker containers
+ * Aedes MQTT Broker with VAST.js Spatial Pub/Sub
+ * Enables coordinate-based filtering and spatial subscriptions
  */
 
-const Aedes = require('./aedes.js');
+const Aedes = require('../../aedes.js');
 const net = require('net');
-const Logger = require('./lib/logger.js');
+const Logger = require('../../lib/logger.js');
 
 // Initialize logger
-const logger = new Logger({component: 'BROKER'});
+const logger = new Logger({component: 'BROKER-SPATIAL'});
 
-// Create broker instance using the Aedes constructor
-const broker = new Aedes();
+// VAST configuration for spatial pub/sub
+const vastConfig = {
+  VAST: true,              // Enable VAST.js spatial matching
+  VASTGateway: true,       // Enable gateway mode
+  VASTx: 50,               // Initial X coordinate
+  VASTy: 50,               // Initial Y coordinate
+  VASTradius: 100,         // AOI radius
+  VASTport: 37777,         // VAST overlay port
+  MQTTport: 1883           // MQTT broker port
+};
+
+logger.logInfo('Creating VAST-enabled Aedes broker', vastConfig);
+
+// Create broker instance with VAST configuration
+const broker = new Aedes(vastConfig);
 
 // Tracking variables
 let connectedClients = 0;
 let totalPublished = 0;
 
-logger.logInfo('Aedes MQTT Broker starting', {port: 1883});
+logger.logInfo('Aedes MQTT Broker with VAST.js starting', {port: 1883});
 
 // Track client connections
 broker.on('clientConnect', function(client) {
@@ -48,7 +61,11 @@ broker.on('subscribe', function(subscriptions, client) {
 
 // Start listening
 net.createServer(broker.handle.bind(broker)).listen(1883, function() {
-  logger.logInfo('Broker listening', {port: 1883});
+  logger.logInfo('Spatial broker listening', {
+    port: 1883,
+    vast_enabled: true,
+    vast_port: vastConfig.VASTport
+  });
 });
 
 // Log periodic statistics
@@ -61,20 +78,21 @@ setInterval(function() {
     total_published: totalPublished,
     memory_used_mb: Math.round(usedMem),
     memory_total_mb: Math.round(totalMem),
-    uptime_seconds: Math.floor(process.uptime())
+    uptime_seconds: Math.floor(process.uptime()),
+    vast_enabled: true
   });
 }, 10000);
 
 // Handle graceful shutdown
 process.on('SIGINT', function() {
-  logger.logInfo('Broker shutting down', {signal: 'SIGINT'});
+  logger.logInfo('Spatial broker shutting down', {signal: 'SIGINT'});
   broker.close(function() {
     process.exit(0);
   });
 });
 
 process.on('SIGTERM', function() {
-  logger.logInfo('Broker shutting down', {signal: 'SIGTERM'});
+  logger.logInfo('Spatial broker shutting down', {signal: 'SIGTERM'});
   broker.close(function() {
     process.exit(0);
   });

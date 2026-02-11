@@ -1,0 +1,30 @@
+# Dockerfile for VAST.js-enabled Aedes MQTT broker
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Copy package files
+COPY package.json package-lock.json* ./
+
+# Install dependencies
+RUN npm ci --only=production
+
+# Copy application files
+COPY aedes.js ./
+COPY lib ./lib
+COPY broker-spatial.js ./
+
+# Copy VAST.js library (required for spatial matching)
+# Note: VAST.js must be in the same directory as the Dockerfile
+COPY VAST.js /app/VAST.js
+
+# Expose MQTT port and VAST port
+EXPOSE 1883
+EXPOSE 37777
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD node -e "require('net').createConnection(1883, '127.0.0.1', function(){process.exit(0)})" || exit 1
+
+# Start VAST-enabled Aedes broker
+CMD ["node", "broker-spatial.js"]

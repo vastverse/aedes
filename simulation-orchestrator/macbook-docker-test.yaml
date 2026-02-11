@@ -1,0 +1,76 @@
+# MacBook + Docker Testing Configuration  
+simulation:
+  name: "MacBook Docker Test"
+  start_time: "2025-01-15T20:35:00Z"  # Change to desired test time
+  duration: "5m"
+
+broker:
+  host: "4.221.224.138"  # Azure Normal MQTT Broker (VM 1)
+  port: 1883
+
+nodes:
+  # MacBook host process
+  - id: "macbook-host"
+    ip: "192.168.1.105"  # Replace with your actual MacBook IP: ifconfig | grep "inet " | grep -v 127.0.0.1
+    port: 8080
+    role: "publisher"
+    config:
+      message_count: 150
+      interval_ms: 1000
+      topics:
+        - "test/macbook/host"
+        - "test/coordination"
+      
+  # Docker container 1 - Publisher
+  - id: "docker-publisher"
+    ip: "172.17.0.2"     # Docker assigns IPs automatically
+    port: 8080
+    role: "publisher"
+    config:
+      message_count: 100
+      interval_ms: 1500
+      topics:
+        - "test/docker/pub"
+        - "test/container"
+        
+  # Docker container 2 - Subscriber
+  - id: "docker-subscriber"
+    ip: "172.17.0.3"
+    port: 8080
+    role: "subscriber"
+    config:
+      topics: 
+        - "test/+/+"
+        - "test/coordination"
+        - "test/container"
+        
+  # Docker container 3 - Mixed workload
+  - id: "docker-mixed"
+    ip: "172.17.0.4"
+    port: 8080
+    role: "mixed"
+    config:
+      publishers: 3
+      subscribers: 2
+      message_count: 75
+      interval_ms: 800
+      topics:
+        - "test/docker/mixed"
+        - "test/performance"
+
+time_sync:
+  method: "coordinator"
+  precision: "100ms"
+  
+logging:
+  level: "INFO"
+  file: "macbook-docker-test.log"
+
+# Docker setup instructions:
+# 1. Start broker on MacBook: node experiments/normal/broker.js
+# 2. Start MacBook agent: AGENT_PORT=8080 python3 node-agent.py
+# 3. Start Docker agents:
+#    docker run -d --name mqtt-agent-1 -p 8081:8080 -v $(pwd):/app python:3.9-slim bash -c "cd /app && pip install pyyaml paho-mqtt requests && AGENT_PORT=8080 python3 node-agent.py"
+#    docker run -d --name mqtt-agent-2 -p 8082:8080 -v $(pwd):/app python:3.9-slim bash -c "cd /app && pip install pyyaml paho-mqtt requests && AGENT_PORT=8080 python3 node-agent.py"
+#    docker run -d --name mqtt-agent-3 -p 8083:8080 -v $(pwd):/app python:3.9-slim bash -c "cd /app && pip install pyyaml paho-mqtt requests && AGENT_PORT=8080 python3 node-agent.py"
+# 4. Run orchestrator: python3 orchestrator.py macbook-docker-test.yaml

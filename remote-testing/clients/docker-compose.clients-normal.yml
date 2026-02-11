@@ -1,0 +1,311 @@
+# Test clients connecting to REMOTE normal MQTT broker
+# 
+# SETUP:
+# 1. Set MQTT_BROKER_HOST environment variable to your broker's IP/hostname
+#    export MQTT_BROKER_HOST=20.123.45.67  (or your Azure VM IP)
+# 
+# 2. Run tests:
+#    docker compose -f docker-compose.clients-normal.yml up
+#
+# NOTE: Clients exit after completing their message targets
+
+services:
+  publisher1:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.pub
+    container_name: mqtt-test-publisher-1
+    volumes:
+      - ../remote-logs:/app/logs
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'PUB1'});
+
+        var brokerHost = process.env.MQTT_HOST || 'localhost';
+        var brokerPort = process.env.MQTT_PORT || 1883;
+        var brokerUrl = 'mqtt://' + brokerHost + ':' + brokerPort;
+
+        logger.logInfo('Connecting to remote broker', {broker: brokerUrl});
+
+        var client = mqtt.connect(brokerUrl, {
+          clientId: 'remote-publisher1',
+          reconnectPeriod: 3000
+        });
+
+        var messageCount = 0;
+        var targetMessages = 100;
+        var publishInterval = 1000;
+        var pubTopic = 'test/pub1/data';
+
+        client.on('connect', function() {
+          logger.logInfo('Publisher 1 connected to remote broker', {
+            clientId: 'remote-publisher1',
+            broker: brokerUrl
+          });
+          
+          var publishTimer = setInterval(function() {
+            if (messageCount >= targetMessages) {
+              clearInterval(publishTimer);
+              clearInterval(memoryTimer);
+              logger.logInfo('Publisher 1 completed', {
+                total_published: messageCount,
+                target: targetMessages,
+                broker: brokerUrl
+              });
+              setTimeout(function() { process.exit(0); }, 5000);
+              return;
+            }
+            
+            messageCount++;
+            var payload = JSON.stringify({
+              publisher: 1,
+              message_number: messageCount,
+              timestamp: new Date().toISOString(),
+              data: 'Remote test data from publisher 1'
+            });
+            
+            client.publish(pubTopic, payload, function(err) {
+              if (!err) {
+                logger.logPublish(messageCount, pubTopic, payload, 'remote-publisher1');
+              }
+            });
+          }, publishInterval);
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Publisher 1 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  publisher2:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.pub
+    container_name: mqtt-test-publisher-2
+    volumes:
+      - ../remote-logs:/app/logs
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'PUB2'});
+
+        var brokerHost = process.env.MQTT_HOST || 'localhost';
+        var brokerPort = process.env.MQTT_PORT || 1883;
+        var brokerUrl = 'mqtt://' + brokerHost + ':' + brokerPort;
+
+        logger.logInfo('Connecting to remote broker', {broker: brokerUrl});
+
+        var client = mqtt.connect(brokerUrl, {
+          clientId: 'remote-publisher2',
+          reconnectPeriod: 3000
+        });
+
+        var messageCount = 0;
+        var targetMessages = 100;
+        var publishInterval = 1000;
+        var pubTopic = 'test/pub2/data';
+
+        client.on('connect', function() {
+          logger.logInfo('Publisher 2 connected to remote broker', {
+            clientId: 'remote-publisher2',
+            broker: brokerUrl
+          });
+          
+          var publishTimer = setInterval(function() {
+            if (messageCount >= targetMessages) {
+              clearInterval(publishTimer);
+              clearInterval(memoryTimer);
+              logger.logInfo('Publisher 2 completed', {
+                total_published: messageCount,
+                target: targetMessages,
+                broker: brokerUrl
+              });
+              setTimeout(function() { process.exit(0); }, 5000);
+              return;
+            }
+            
+            messageCount++;
+            var payload = JSON.stringify({
+              publisher: 2,
+              message_number: messageCount,
+              timestamp: new Date().toISOString(),
+              data: 'Remote test data from publisher 2'
+            });
+            
+            client.publish(pubTopic, payload, function(err) {
+              if (!err) {
+                logger.logPublish(messageCount, pubTopic, payload, 'remote-publisher2');
+              }
+            });
+          }, publishInterval);
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Publisher 2 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber1:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-test-subscriber-1
+    volumes:
+      - ../remote-logs:/app/logs
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB1'});
+
+        var brokerHost = process.env.MQTT_HOST || 'localhost';
+        var brokerPort = process.env.MQTT_PORT || 1883;
+        var brokerUrl = 'mqtt://' + brokerHost + ':' + brokerPort;
+
+        logger.logInfo('Connecting to remote broker', {broker: brokerUrl});
+
+        var client = mqtt.connect(brokerUrl, {
+          clientId: 'remote-subscriber1',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 1 connected to remote broker', {
+            clientId: 'remote-subscriber1',
+            broker: brokerUrl
+          });
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('remote-subscriber1', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 1 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 1 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "
+
+  subscriber2:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.sub
+    container_name: mqtt-test-subscriber-2
+    volumes:
+      - ../remote-logs:/app/logs
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        node -e "
+        var mqtt = require('mqtt');
+        var os = require('os');
+        var Logger = require('./lib/logger.js');
+        var logger = new Logger({component: 'SUB2'});
+
+        var brokerHost = process.env.MQTT_HOST || 'localhost';
+        var brokerPort = process.env.MQTT_PORT || 1883;
+        var brokerUrl = 'mqtt://' + brokerHost + ':' + brokerPort;
+
+        logger.logInfo('Connecting to remote broker', {broker: brokerUrl});
+
+        var client = mqtt.connect(brokerUrl, {
+          clientId: 'remote-subscriber2',
+          reconnectPeriod: 3000
+        });
+
+        var receivedCount = 0;
+
+        client.on('connect', function() {
+          logger.logInfo('Subscriber 2 connected to remote broker', {
+            clientId: 'remote-subscriber2',
+            broker: brokerUrl
+          });
+          client.subscribe('test/+/data', function(err) {
+            if (!err) {
+              logger.logSubscription('remote-subscriber2', ['test/+/data'], 'SUBSCRIBE');
+            }
+          });
+        });
+
+        client.on('message', function(topic, message) {
+          receivedCount++;
+          try {
+            var payload = message.toString();
+            logger.logReceive(receivedCount, topic, payload);
+          } catch(e) {
+            logger.logError('Subscriber 2 parse error', e.message);
+          }
+        });
+
+        client.on('error', function(err) {
+          logger.logError('Subscriber 2 error', err.message);
+        });
+
+        var memoryTimer = setInterval(function() {
+          var freeMem = os.freemem() / 1024 / 1024;
+          var totalMem = os.totalmem() / 1024 / 1024;
+          var usedMem = totalMem - freeMem;
+          logger.logMemory(freeMem, totalMem, (usedMem / totalMem * 100).toFixed(2));
+        }, 5000);
+        "

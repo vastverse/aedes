@@ -1,0 +1,35 @@
+# Deploy standalone spatial MQTT broker with VAST.js on a server (e.g., Azure)
+# Usage: docker compose -f docker-compose.broker-spatial.yml up -d
+
+services:
+  broker:
+    build:
+      context: ../../..
+      dockerfile: aedes/Dockerfile.spatial
+    container_name: aedes-broker-spatial
+    ports:
+      - "1883:1883"
+      - "37777:37777"
+    volumes:
+      - broker-data-spatial:/app/data
+      - ../broker-logs:/app/logs
+    environment:
+      - NODE_ENV=production
+      - VAST_ENABLED=true
+    networks:
+      - mqtt-network-spatial
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').createConnection(1883, '127.0.0.1', function(){process.exit(0)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+networks:
+  mqtt-network-spatial:
+    driver: bridge
+
+volumes:
+  broker-data-spatial:
+    driver: local

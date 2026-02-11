@@ -1,0 +1,26 @@
+{
+  "macbook-publisher": {
+    "messages_published": 0,
+    "messages_received": 0,
+    "errors": [],
+    "start_time": "2025-12-12T09:48:43.089437",
+    "end_time": null,
+    "status": "running"
+  },
+  "macbook-subscriber-1": {
+    "messages_published": 0,
+    "messages_received": 0,
+    "errors": [],
+    "start_time": "2025-12-12T09:48:43.089437",
+    "end_time": null,
+    "status": "running"
+  },
+  "macbook-mixed": {
+    "messages_published": 0,
+    "messages_received": 0,
+    "errors": [],
+    "start_time": "2025-12-12T09:48:43.089437",
+    "end_time": null,
+    "status": "running"
+  }
+}

@@ -1,5 +1,7 @@
 # Logs
 logs
+remote-testing/remote-logs
+remote-testing/broker-logs
 *.log
 npm-debug.log*
 
@@ -54,3 +56,15 @@ out.tap
 
 # aedes examples
 shared-mqemitter
+
+# Environment variables and secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+id_rsa*
+ssh_keys/
+
+# Azure credentials
+azure-credentials.json

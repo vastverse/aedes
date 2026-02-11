@@ -1,0 +1,49 @@
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Copy package files
+COPY package.json package-lock.json* ./
+
+# Install dependencies
+RUN npm ci --only=production
+
+# Install MQTT client library
+RUN npm install mqtt
+
+# Create entrypoint script
+RUN echo '#!/bin/sh' > /app/start.sh && \
+    echo 'X_COORD=${X_COORD:-50}' >> /app/start.sh && \
+    echo 'Y_COORD=${Y_COORD:-50}' >> /app/start.sh && \
+    echo 'RADIUS=${RADIUS:-10}' >> /app/start.sh && \
+    echo 'CHANNEL=${CHANNEL:-1}' >> /app/start.sh && \
+    echo 'MQTT_HOST=${MQTT_HOST:-localhost}' >> /app/start.sh && \
+    echo 'MQTT_PORT=${MQTT_PORT:-1883}' >> /app/start.sh && \
+    echo 'CLIENT_ID=${CLIENT_ID:-spatial-publisher}' >> /app/start.sh && \
+    echo 'MESSAGE_COUNT=${MESSAGE_COUNT:-100}' >> /app/start.sh && \
+    echo 'PUBLISH_INTERVAL=${PUBLISH_INTERVAL:-1000}' >> /app/start.sh && \
+    echo 'cat > /app/run-publisher.js << EOF' >> /app/start.sh && \
+    echo 'const mqtt = require("mqtt");' >> /app/start.sh && \
+    echo 'const client = mqtt.connect("mqtt://${MQTT_HOST}:${MQTT_PORT}", {clientId: "${CLIENT_ID}"});' >> /app/start.sh && \
+    echo 'const publish = {x: ${X_COORD}, y: ${Y_COORD}, radius: ${RADIUS}, channel: ${CHANNEL}};' >> /app/start.sh && \
+    echo 'const topic = "sp: <" + JSON.stringify(publish) + ">";' >> /app/start.sh && \
+    echo 'let count = 0;' >> /app/start.sh && \
+    echo 'client.on("connect", () => {' >> /app/start.sh && \
+    echo '  console.log(JSON.stringify({timestamp: new Date().toISOString(), type: "CONNECT", clientId: "${CLIENT_ID}", location: publish}));' >> /app/start.sh && \
+    echo '  const interval = setInterval(() => {' >> /app/start.sh && \
+    echo '    if (count >= ${MESSAGE_COUNT}) {' >> /app/start.sh && \
+    echo '      clearInterval(interval);' >> /app/start.sh && \
+    echo '      console.log(JSON.stringify({timestamp: new Date().toISOString(), type: "COMPLETE", total_published: count}));' >> /app/start.sh && \
+    echo '      setTimeout(() => process.exit(0), 1000);' >> /app/start.sh && \
+    echo '      return;' >> /app/start.sh && \
+    echo '    }' >> /app/start.sh && \
+    echo '    const msg = JSON.stringify({publisher: "${CLIENT_ID}", location: publish, message_number: ++count, timestamp: new Date().toISOString()});' >> /app/start.sh && \
+    echo '    client.publish(topic, msg);' >> /app/start.sh && \
+    echo '    console.log(JSON.stringify({timestamp: new Date().toISOString(), type: "PUBLISH", message_number: count, topic: topic}));' >> /app/start.sh && \
+    echo '  }, ${PUBLISH_INTERVAL});' >> /app/start.sh && \
+    echo '});' >> /app/start.sh && \
+    echo 'EOF' >> /app/start.sh && \
+    echo 'node /app/run-publisher.js' >> /app/start.sh && \
+    chmod +x /app/start.sh
+
+CMD ["/app/start.sh"]

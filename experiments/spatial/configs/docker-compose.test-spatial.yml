@@ -1,0 +1,173 @@
+version: '3.8'
+
+services:
+  spatial-publisher:
+    build:
+      context: ../../
+      dockerfile: experiments/spatial/dockerfiles/Dockerfile.spatial-publisher
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: spatial-test-publisher
+      MESSAGE_COUNT: 100
+      PUBLISH_INTERVAL: 1000
+      X_COORD: 50
+      Y_COORD: 50
+      RADIUS: 10
+      CHANNEL: 1
+    networks:
+      - test-network
+
+  spatial-subscriber-1:
+    build:
+      context: ../../
+      dockerfile: experiments/spatial/dockerfiles/Dockerfile.spatial-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: spatial-test-subscriber-1
+      X_COORD: 45
+      Y_COORD: 45
+      RADIUS: 50
+      CHANNEL: 1
+    networks:
+      - test-network
+
+  spatial-subscriber-2:
+    build:
+      context: ../../
+      dockerfile: experiments/spatial/dockerfiles/Dockerfile.spatial-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: spatial-test-subscriber-2
+      X_COORD: 55
+      Y_COORD: 45
+      RADIUS: 50
+      CHANNEL: 1
+    networks:
+      - test-network
+
+  spatial-subscriber-3:
+    build:
+      context: ../../
+      dockerfile: experiments/spatial/dockerfiles/Dockerfile.spatial-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: spatial-test-subscriber-3
+      X_COORD: 45
+      Y_COORD: 55
+      RADIUS: 50
+      CHANNEL: 1
+    networks:
+      - test-network
+
+  spatial-subscriber-4:
+    build:
+      context: ../../
+      dockerfile: experiments/spatial/dockerfiles/Dockerfile.spatial-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: spatial-test-subscriber-4
+      X_COORD: 55
+      Y_COORD: 55
+      RADIUS: 50
+      CHANNEL: 1
+    networks:
+      - test-network
+
+  spatial-subscriber-5:
+    build:
+      context: ../../
+      dockerfile: experiments/spatial/dockerfiles/Dockerfile.spatial-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: spatial-test-subscriber-5
+      X_COORD: 40
+      Y_COORD: 50
+      RADIUS: 50
+      CHANNEL: 1
+    networks:
+      - test-network
+
+  spatial-subscriber-6:
+    build:
+      context: ../../
+      dockerfile: experiments/spatial/dockerfiles/Dockerfile.spatial-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: spatial-test-subscriber-6
+      X_COORD: 60
+      Y_COORD: 50
+      RADIUS: 50
+      CHANNEL: 1
+    networks:
+      - test-network
+
+  spatial-subscriber-7:
+    build:
+      context: ../../
+      dockerfile: experiments/spatial/dockerfiles/Dockerfile.spatial-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: spatial-test-subscriber-7
+      X_COORD: 50
+      Y_COORD: 40
+      RADIUS: 50
+      CHANNEL: 1
+    networks:
+      - test-network
+
+  spatial-subscriber-8:
+    build:
+      context: ../../
+      dockerfile: experiments/spatial/dockerfiles/Dockerfile.spatial-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: spatial-test-subscriber-8
+      X_COORD: 50
+      Y_COORD: 60
+      RADIUS: 50
+      CHANNEL: 1
+    networks:
+      - test-network
+
+  spatial-subscriber-9:
+    build:
+      context: ../../
+      dockerfile: experiments/spatial/dockerfiles/Dockerfile.spatial-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: spatial-test-subscriber-9
+      X_COORD: 48
+      Y_COORD: 48
+      RADIUS: 50
+      CHANNEL: 1
+    networks:
+      - test-network
+
+  spatial-subscriber-10:
+    build:
+      context: ../../
+      dockerfile: experiments/spatial/dockerfiles/Dockerfile.spatial-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: spatial-test-subscriber-10
+      X_COORD: 52
+      Y_COORD: 52
+      RADIUS: 50
+      CHANNEL: 1
+    networks:
+      - test-network
+
+networks:
+  test-network:
+    driver: bridge

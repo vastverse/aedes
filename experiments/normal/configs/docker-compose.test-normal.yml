@@ -1,0 +1,139 @@
+version: '3.8'
+
+services:
+  test-publisher:
+    build:
+      context: ../../
+      dockerfile: experiments/normal/dockerfiles/Dockerfile.test-publisher
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: test-publisher
+      MESSAGE_COUNT: 100
+      PUBLISH_INTERVAL: 1000
+    networks:
+      - test-network
+
+  test-subscriber-1:
+    build:
+      context: ../../
+      dockerfile: experiments/normal/dockerfiles/Dockerfile.test-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: test-subscriber-1
+      TOPIC: "test/topic"
+    networks:
+      - test-network
+
+  test-subscriber-2:
+    build:
+      context: ../../
+      dockerfile: experiments/normal/dockerfiles/Dockerfile.test-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: test-subscriber-2
+      TOPIC: "test/topic"
+    networks:
+      - test-network
+
+  test-subscriber-3:
+    build:
+      context: ../../
+      dockerfile: experiments/normal/dockerfiles/Dockerfile.test-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: test-subscriber-3
+      TOPIC: "test/topic"
+    networks:
+      - test-network
+
+  test-subscriber-4:
+    build:
+      context: ../../
+      dockerfile: experiments/normal/dockerfiles/Dockerfile.test-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: test-subscriber-4
+      TOPIC: "test/topic"
+    networks:
+      - test-network
+
+  test-subscriber-5:
+    build:
+      context: ../../
+      dockerfile: experiments/normal/dockerfiles/Dockerfile.test-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: test-subscriber-5
+      TOPIC: "test/topic"
+    networks:
+      - test-network
+
+  test-subscriber-6:
+    build:
+      context: ../../
+      dockerfile: experiments/normal/dockerfiles/Dockerfile.test-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: test-subscriber-6
+      TOPIC: "test/topic"
+    networks:
+      - test-network
+
+  test-subscriber-7:
+    build:
+      context: ../../
+      dockerfile: experiments/normal/dockerfiles/Dockerfile.test-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: test-subscriber-7
+      TOPIC: "test/topic"
+    networks:
+      - test-network
+
+  test-subscriber-8:
+    build:
+      context: ../../
+      dockerfile: experiments/normal/dockerfiles/Dockerfile.test-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: test-subscriber-8
+      TOPIC: "test/topic"
+    networks:
+      - test-network
+
+  test-subscriber-9:
+    build:
+      context: ../../
+      dockerfile: experiments/normal/dockerfiles/Dockerfile.test-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: test-subscriber-9
+      TOPIC: "test/topic"
+    networks:
+      - test-network
+
+  test-subscriber-10:
+    build:
+      context: ../../
+      dockerfile: experiments/normal/dockerfiles/Dockerfile.test-subscriber
+    environment:
+      MQTT_HOST: ${MQTT_BROKER_HOST}
+      MQTT_PORT: 1883
+      CLIENT_ID: test-subscriber-10
+      TOPIC: "test/topic"
+    networks:
+      - test-network
+
+networks:
+  test-network:
+    driver: bridge

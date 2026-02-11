@@ -1,0 +1,23 @@
+simulation:
+  name: "Local Test Simulation"
+  start_time: "2025-12-13T01:00:00Z"  # Set to near future
+  duration: "2m"
+
+broker:
+  host: "localhost"
+  port: 1883
+
+nodes:
+  - id: "local-test"
+    ip: "localhost"
+    role: "mixed"
+    config:
+      publishers: 1
+      subscribers: 2
+      message_count: 60
+      interval_ms: 1000
+      topic: "test/local"
+
+time_sync:
+  method: "coordinator"
+  precision: "100ms"

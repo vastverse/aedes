@@ -1,0 +1,184 @@
+version: '3.8'
+
+services:
+  mqtt-spatial-test-publisher:
+    build:
+      context: ../../
+      dockerfile: Dockerfile.spatialpub
+    container_name: mqtt-spatial-test-publisher
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+      - CLIENT_ID=spatial-test-publisher
+      - X_COORD=50
+      - Y_COORD=50
+      - RADIUS=10
+      - CHANNEL=1
+      - MESSAGE_COUNT=100
+      - PUBLISH_INTERVAL=1000
+    networks:
+      - default
+
+  mqtt-spatial-test-subscriber-1:
+    build:
+      context: ../../
+      dockerfile: Dockerfile.spatialsub
+    container_name: mqtt-spatial-test-subscriber-1
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+      - CLIENT_ID=spatial-test-subscriber-1
+      - X_COORD=40
+      - Y_COORD=40
+      - RADIUS=50
+      - CHANNEL=1
+    networks:
+      - default
+
+  mqtt-spatial-test-subscriber-2:
+    build:
+      context: ../../
+      dockerfile: Dockerfile.spatialsub
+    container_name: mqtt-spatial-test-subscriber-2
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+      - CLIENT_ID=spatial-test-subscriber-2
+      - X_COORD=45
+      - Y_COORD=45
+      - RADIUS=50
+      - CHANNEL=1
+    networks:
+      - default
+
+  mqtt-spatial-test-subscriber-3:
+    build:
+      context: ../../
+      dockerfile: Dockerfile.spatialsub
+    container_name: mqtt-spatial-test-subscriber-3
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+      - CLIENT_ID=spatial-test-subscriber-3
+      - X_COORD=55
+      - Y_COORD=55
+      - RADIUS=50
+      - CHANNEL=1
+    networks:
+      - default
+
+  mqtt-spatial-test-subscriber-4:
+    build:
+      context: ../../
+      dockerfile: Dockerfile.spatialsub
+    container_name: mqtt-spatial-test-subscriber-4
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+      - CLIENT_ID=spatial-test-subscriber-4
+      - X_COORD=60
+      - Y_COORD=40
+      - RADIUS=50
+      - CHANNEL=1
+    networks:
+      - default
+
+  mqtt-spatial-test-subscriber-5:
+    build:
+      context: ../../
+      dockerfile: Dockerfile.spatialsub
+    container_name: mqtt-spatial-test-subscriber-5
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+      - CLIENT_ID=spatial-test-subscriber-5
+      - X_COORD=35
+      - Y_COORD=55
+      - RADIUS=50
+      - CHANNEL=1
+    networks:
+      - default
+
+  mqtt-spatial-test-subscriber-6:
+    build:
+      context: ../../
+      dockerfile: Dockerfile.spatialsub
+    container_name: mqtt-spatial-test-subscriber-6
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+      - CLIENT_ID=spatial-test-subscriber-6
+      - X_COORD=50
+      - Y_COORD=60
+      - RADIUS=50
+      - CHANNEL=1
+    networks:
+      - default
+
+  mqtt-spatial-test-subscriber-7:
+    build:
+      context: ../../
+      dockerfile: Dockerfile.spatialsub
+    container_name: mqtt-spatial-test-subscriber-7
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+      - CLIENT_ID=spatial-test-subscriber-7
+      - X_COORD=65
+      - Y_COORD=50
+      - RADIUS=50
+      - CHANNEL=1
+    networks:
+      - default
+
+  mqtt-spatial-test-subscriber-8:
+    build:
+      context: ../../
+      dockerfile: Dockerfile.spatialsub
+    container_name: mqtt-spatial-test-subscriber-8
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+      - CLIENT_ID=spatial-test-subscriber-8
+      - X_COORD=42
+      - Y_COORD=58
+      - RADIUS=50
+      - CHANNEL=1
+    networks:
+      - default
+
+  mqtt-spatial-test-subscriber-9:
+    build:
+      context: ../../
+      dockerfile: Dockerfile.spatialsub
+    container_name: mqtt-spatial-test-subscriber-9
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+      - CLIENT_ID=spatial-test-subscriber-9
+      - X_COORD=58
+      - Y_COORD=42
+      - RADIUS=50
+      - CHANNEL=1
+    networks:
+      - default
+
+  mqtt-spatial-test-subscriber-10:
+    build:
+      context: ../../
+      dockerfile: Dockerfile.spatialsub
+    container_name: mqtt-spatial-test-subscriber-10
+    environment:
+      - MQTT_HOST=${MQTT_BROKER_HOST:-localhost}
+      - MQTT_PORT=1883
+      - CLIENT_ID=spatial-test-subscriber-10
+      - X_COORD=48
+      - Y_COORD=52
+      - RADIUS=50
+      - CHANNEL=1
+    networks:
+      - default
+
+networks:
+  default:
+    driver: bridge
